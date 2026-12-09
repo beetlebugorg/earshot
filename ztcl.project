@@ -1,0 +1,16 @@
+# Earshot: dictation that stays on your computer. Run it from this folder:
+#   ztk run
+# The first run downloads a model from Hugging Face; after that the app
+# needs no network.
+format   1
+kind     app
+name     earshot
+id       org.beetlebug.earshot
+version  0.1.0
+tcl      9.1
+main     app/main.tcl
+files    {app/models.tcl app/audio.tcl app/wave.tcl app/setup.tcl app/dictate.tcl}
+data     {app/speech.css}
+allow    {audio mic socket file channels clock}
+net      {allow=huggingface.co:443,*.hf.co:443}
+tests    tests

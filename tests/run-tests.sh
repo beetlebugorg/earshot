@@ -17,6 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 cache="${2:-$tmp/cache}"
 wav="${3:-}"
 net='allow=huggingface.co:443,*.hf.co:443'
+allow=socket,audio,mic,file,channels,clock
 if [ -z "$wav" ]; then
     command -v say > /dev/null || { echo "SKIP: give a WAV file (16-bit, mono, 16 kHz), or run on macOS for say"; exit 77; }
     wav="$tmp/speech.wav"
@@ -30,9 +31,11 @@ fi
 shots=""
 if [ $# -ge 4 ]; then mkdir -p "$4"; shots="$4"; fi
 code=0
-"$ztk" --headless --size 760x640 "$root/app/main.tcl" \
+# ztk run reads ztcl.project, so the run has the capabilities of the
+# project file and no other.
+(cd "$root" && "$ztk" run --headless --size 760x640 --allow "$allow" --net "$net" -- \
     -cache "$cache" -config "$tmp/config" -wav "$wav" -scheme light \
-    -test "$root/tests/earshot.tcl" ${shots:+-shots "$shots"} > "$tmp/out.txt" 2>&1 || code=$?
+    -test "$root/tests/earshot.tcl" ${shots:+-shots "$shots"}) > "$tmp/out.txt" 2>&1 || code=$?
 cat "$tmp/out.txt"
 # An error in the test file ends no run by itself: the last line says
 # that each check ran.

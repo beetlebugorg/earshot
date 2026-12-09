@@ -15,15 +15,18 @@ this computer, and what you say does not leave it.
 
 ![The main screen in the light scheme during a dictation](docs/shots/light.png)
 
-Run it from the folder `app`:
+Run it from the top folder of the repo:
 
 ```sh
-ztk --allow audio,mic,socket --net 'allow=huggingface.co:443,*.hf.co:443' main.tcl
+ztk run
 ```
 
-`audio` and `mic` open the microphone. `socket` and the network policy
-let the first run download a model from Hugging Face. After that the
-model loads from the cache, and the app needs no network.
+`ztk run` reads the project file, `ztcl.project`, and asks once for the
+capabilities that it lists. `audio` and `mic` open the microphone.
+`socket` and the network policy let the first run download a model from
+Hugging Face; after that the model loads from the cache, and the app
+needs no network. `file` and `channels` keep the settings, and `clock`
+times the bars and the download.
 
 ## The first run
 

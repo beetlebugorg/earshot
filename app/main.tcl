@@ -41,7 +41,7 @@ foreach part {models audio wave setup dictate} { source [file join $here $part.t
 
 namespace eval app {
     variable model ""          ;# the command of the loaded model
-    variable confDir [opt -config [file join [file dirname [tk appdata]] ztk-speech]]
+    variable confDir [opt -config [file join [file dirname [tk appdata]] earshot]]
     variable conf
     array set conf {model "" language auto device default setup 0}
 }
