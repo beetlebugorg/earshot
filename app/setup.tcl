@@ -1,41 +1,46 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-#! The first run: three steps, with a row at the top that shows the state
+#! The first run: two steps, with a row at the top that shows the state
 #! of each one (done, current, or still to do).
 #!
-#!   1 Model        a list of the models, with a search field and the
-#!                  chips All, Downloaded, and Small. A card shows the
-#!                  size, the speed, the accuracy, and the languages.
-#!   2 Download     ztcl::speech fetch into the cache of models, with a
-#!                  bar, the bytes, the speed, and the time left. Cancel
-#!                  keeps the part file, and the next Download goes on
-#!                  from its end. A model in the cache skips the download.
-#!   3 Microphone   the live bars of wave.tcl, and a check that turns
+#!   1 Models       one page for the choice and the download: a row for
+#!                  each model with its size, its license, the speed, the
+#!                  accuracy, and the languages, and a Download button. A
+#!                  download shows its bar, the bytes, the speed, and the
+#!                  time left in its row; Cancel keeps the part file, and
+#!                  the next Download goes on from its end. A model in the
+#!                  cache has Use, and the current model a check. Continue
+#!                  is on when the current model is in the cache.
+#!   2 Microphone   the live bars of wave.tcl, and a check that turns
 #!                  green when the level of a voice comes in. A muted
 #!                  input (only zeros) gives the hint of the privacy
 #!                  setting of the system.
 #!
-#! setup::show MODE opens the flow: first (the three steps) or add (the
-#! model and its download only, from the model menu of the main screen).
-#! At the end it calls app::finishSetup with the name of the model.
+#! setup::show MODE opens the flow: first (both steps) or add (the models
+#! only, from the model menu of the main screen). At the end it calls
+#! app::finishSetup with the name of the model.
 #!
 #! fetch blocks until the files are in the cache, so its -progress
 #! command runs `update`: the window draws the bar and takes the click
-#! of Cancel during the download.
+#! of Cancel during the download. The numbers of the progress are labels
+#! of their own with a fixed width and a monospace font, so the line does
+#! not move as the digits change.
 
 namespace eval setup {
     variable mode first
-    variable steps {pick get mic}
+    variable steps {pick mic}
     variable current pick
-    variable model ""        ;# the model of the card that is selected
+    variable model ""        ;# the current model: in the cache, or ""
     variable filter all
     variable search ""
-    variable busy 0          ;# 1 during a download
+    variable busy ""         ;# the model of the download that runs, or ""
     variable cancel 0
     variable heard 0         ;# blocks with the level of a voice
     variable blocks 0
     variable got             ;# per file: bytes in the cache
     variable started 0
-    variable labels {pick Model get Download mic Microphone}
+    variable rows            ;# per model: the row that shows it
+    variable errors          ;# per model: the error of its last download
+    variable labels {pick Models mic Microphone}
 }
 
 proc setup::build {w} {
@@ -70,7 +75,7 @@ proc setup::build {w} {
     grid columnconfigure $w 0 -weight 1
     grid rowconfigure $w 3 -weight 1
 
-    # Step 1: the models.
+    # Step 1: the models, their downloads, and the choice.
     set p [frame $w.body.pick]
     frame $p.bar
     entry $p.bar.search -textvariable [namespace current]::search
@@ -83,32 +88,14 @@ proc setup::build {w} {
     }
     frame $p.list
     ztk::class $p.list add cards
+    label $p.where -anchor w -justify left
+    ztk::class $p.where add card-meta
     pack $p.bar -fill x -pady {0 12}
+    pack $p.where -side bottom -fill x -pady {4 0}
     pack $p.list -fill both -expand 1
     trace add variable search write [list apply {args { setup::cards }}]
 
-    # Step 2: the download.
-    set g [frame $w.body.get]
-    ztk::class $g add card
-    label $g.name -anchor w
-    ztk::class $g.name add card-title
-    label $g.size -anchor w
-    ztk::class $g.size add card-meta
-    ttk::progressbar $g.bar -maximum 1000
-    label $g.status -anchor w -justify left
-    ztk::class $g.status add status
-    frame $g.actions
-    button $g.actions.go -text "Download" -command [namespace code download]
-    button $g.actions.stop -text "Cancel" -command [list set [namespace current]::cancel 1]
-    pack $g.actions.go -side left
-    grid $g.name -sticky ew -padx 20 -pady {18 0}
-    grid $g.size -sticky ew -padx 20 -pady {2 16}
-    grid $g.bar -sticky ew -padx 20
-    grid $g.status -sticky ew -padx 20 -pady {8 0}
-    grid $g.actions -sticky w -padx 20 -pady {16 20}
-    grid columnconfigure $g 0 -weight 1
-
-    # Step 3: the microphone.
+    # Step 2: the microphone.
     set m [frame $w.body.mic]
     ztk::class $m add card
     label $m.head -text "Check the microphone" -anchor w
@@ -132,7 +119,6 @@ proc setup::build {w} {
     # the card, not on the label: a label that sets its own wrap from its
     # own width would change its size and loop.
     bind $m <Configure> [list [namespace current]::wrap $m.check %w]
-    bind $g <Configure> [list [namespace current]::wrap $g.status %w]
     return $w
 }
 
@@ -145,11 +131,13 @@ proc setup::show {how} {
     variable mode $how
     variable steps
     variable model
-    set steps [expr {$how eq "first" ? {pick get mic} : {pick get}}]
+    set steps [expr {$how eq "first" ? {pick mic} : {pick}}]
     set model $::app::conf(model)
-    if {$model eq "" || [models::get $model] eq ""} {
-        set model [dict get [lindex [models::all] 0] name]
-        if {[models::get whisper-base] ne ""} { set model whisper-base }
+    if {$model eq "" || [models::get $model] eq "" || ![models::cached $model]} {
+        set model ""
+        foreach m [models::all] {
+            if {[dict get $m cached]} { set model [dict get $m name]; break }
+        }
     }
     go pick
 }
@@ -185,22 +173,19 @@ proc setup::stepper {} {
 proc setup::go {step} {
     variable current $step
     variable mode
-    variable steps
     set b .setup.body
     foreach c [winfo children $b] { pack forget $c }
-    # The model list takes the height; the cards of the other steps
-    # keep the height of their content.
+    # The model list takes the height; the microphone card keeps the
+    # height of its content.
     if {$step eq "pick"} { pack $b.$step -fill both -expand 1 } else { pack $b.$step -fill x -anchor n }
     audio::stop
     wave::live $b.mic.wave 0
     stepper
-    .setup.foot.back configure -state [expr {$step eq "pick" && $mode eq "first" ? "disabled" : "normal"}]
     .setup.foot.back configure -text [expr {$step eq "pick" ? "Cancel" : "Back"}]
     if {$step eq "pick" && $mode eq "first"} { pack forget .setup.foot.back } else { pack .setup.foot.back -side right -padx {0 8} -after .setup.foot.next }
     .setup.foot.note configure -text ""
     switch -- $step {
         pick { cards }
-        get { showGet }
         mic { listen }
     }
     nextState
@@ -214,20 +199,23 @@ proc setup::nextState {} {
     variable steps
     set last [expr {$current eq [lindex $steps end]}]
     set ok [switch -- $current {
-        pick { expr {$model ne ""} }
-        get { expr {!$busy && [models::cached $model]} }
+        pick { expr {$busy eq "" && $model ne "" && [models::cached $model]} }
         mic { expr {1} }
     }]
     set text [expr {$last ? "Start dictating" : "Continue"}]
     if {$current eq "mic" && $heard < 10} { set text "Skip the check" }
     .setup.foot.next configure -text $text -state [expr {$ok ? "normal" : "disabled"}]
-    .setup.foot.back configure -state [expr {$busy ? "disabled" : "normal"}]
+    .setup.foot.back configure -state [expr {$busy ne "" ? "disabled" : "normal"}]
+    if {$current eq "pick"} {
+        .setup.foot.note configure -text [expr {$model eq "" && $busy eq "" ? "Download a model to go on." : ""}]
+    }
 }
 
 proc setup::next {} {
     variable current
     variable steps
     variable model
+    if {[.setup.foot.next cget -state] eq "disabled"} return
     set i [lsearch $steps $current]
     if {$i == [llength $steps] - 1} {
         audio::stop
@@ -254,17 +242,20 @@ proc setup::setFilter {key} {
     cards
 }
 
-# The cards of the models that the chips and the search keep.
+# The rows of the models that the chips and the search keep.
 proc setup::cards {} {
     variable filter
     variable search
-    variable model
+    variable rows
+    variable busy
     set p .setup.body.pick
     foreach key {all downloaded small} {
         ztk::class $p.bar.$key [expr {$key eq $filter ? "add" : "remove"}] on
     }
+    $p.where configure -text "A model downloads once and stays on this computer. A download that stops goes on from there."
     set l $p.list
     foreach c [winfo children $l] { destroy $c }
+    array unset rows
     set found [models::find $filter $search]
     if {![llength $found]} {
         label $l.none -text "No model matches “[string trim $search]”."
@@ -276,110 +267,163 @@ proc setup::cards {} {
     foreach m $found {
         set name [dict get $m name]
         set c [frame $l.c$i]
+        set rows($name) $c
         ztk::class $c add card model
-        if {$name eq $model} { ztk::class $c add selected }
         label $c.title -text [dict get $m title] -anchor w
         ztk::class $c.title add card-title
-        label $c.size -text [models::size [dict get $m bytes]] -anchor e
-        ztk::class $c.size add card-meta
+        frame $c.act
         label $c.note -text [dict get $m note] -anchor w
         ztk::class $c.note add card-note
-        set facts [list]
+        set facts [list [models::size [dict get $m bytes]] [dict get $m license]]
         if {[dict get $m speed]} { lappend facts "Speed [models::dots [dict get $m speed]]" "Accuracy [models::dots [dict get $m accuracy]]" }
-        lappend facts [dict get $m languages] [dict get $m license]
-        label $c.facts -text [join $facts "     "] -anchor w
+        lappend facts [dict get $m languages]
+        label $c.facts -text [join $facts "  ·  "] -anchor w
         ztk::class $c.facts add card-meta
-        label $c.state -text [expr {[dict get $m cached] ? "✓ Downloaded" : ""}] -anchor e
-        ztk::class $c.state add card-state
-        grid $c.title $c.size -sticky ew -padx 16 -pady {12 0}
-        grid $c.note - -sticky ew -padx 16 -pady {2 0}
-        grid $c.facts $c.state -sticky ew -padx 16 -pady {6 12}
+        # The progress of a download: the bar, then the numbers, each in
+        # a label of a fixed width.
+        frame $c.prog
+        ttk::progressbar $c.prog.bar -maximum 1000
+        frame $c.prog.line
+        foreach {part width anchor} {done 7 e of 0 w rate 5 e unit 0 w left 9 e} {
+            label $c.prog.line.$part -width $width -anchor $anchor -padx 0
+            ztk::class $c.prog.line.$part add card-meta
+            if {$width} { $c.prog.line.$part configure -font TkFixedFont }
+            pack $c.prog.line.$part -side left
+        }
+        label $c.prog.status -anchor w -justify left
+        ztk::class $c.prog.status add status
+        grid $c.prog.bar -sticky ew -pady {10 4}
+        grid $c.prog.line -sticky w
+        grid $c.prog.status -sticky ew
+        grid columnconfigure $c.prog 0 -weight 1
+        grid $c.title -row 0 -column 0 -sticky ew -padx 16 -pady {12 0}
+        grid $c.act -row 0 -column 1 -rowspan 2 -sticky e -padx 16 -pady {12 0}
+        grid $c.note -row 1 -column 0 -sticky ew -padx 16 -pady {2 0}
+        grid $c.facts -row 2 -column 0 -columnspan 2 -sticky ew -padx 16 -pady {6 12}
         grid columnconfigure $c 0 -weight 1
-        foreach part [list $c {*}[winfo children $c]] {
+        foreach part [list $c $c.title $c.note $c.facts] {
             bind $part <Button-1> [list [namespace current]::choose $name]
             bind $part <Double-Button-1> [list [namespace current]::next]
         }
         pack $c -fill x -pady {0 8}
+        row $name
         incr i
     }
 }
 
-proc setup::choose {name} {
-    variable model $name
-    cards
-    nextState
-}
-
-proc setup::showGet {} {
+# Shows the state of the row of NAME: current, in the cache, to
+# download, or downloading.
+proc setup::row {name} {
+    variable rows
     variable model
-    set g .setup.body.get
-    set m [models::get $model]
-    $g.name configure -text [dict get $m title]
-    $g.size configure -text "[models::size [dict get $m bytes]] · [dict get $m license] · [dict get $m source]"
-    if {[dict get $m cached]} {
-        $g.bar configure -value 1000
-        status "✓ In the cache of models: [ztcl::speech cache]" done
-        pack forget $g.actions.go $g.actions.stop
+    variable busy
+    variable errors
+    if {![info exists rows($name)] || ![winfo exists $rows($name)]} return
+    set c $rows($name)
+    set m [models::get $name]
+    foreach w [winfo children $c.act] { destroy $w }
+    ztk::class $c [expr {$name eq $model ? "add" : "remove"}] selected
+    if {$busy eq $name} {
+        button $c.act.stop -text "Cancel" -command [list set [namespace current]::cancel 1]
+        pack $c.act.stop
+        grid $c.prog -row 3 -column 0 -columnspan 2 -sticky ew -padx 16 -pady {0 12}
+        $c.prog.status configure -text ""
+    } elseif {[dict get $m cached]} {
+        if {$name eq $model} {
+            label $c.act.state -text "✓ Current"
+            ztk::class $c.act.state add card-state
+            pack $c.act.state
+        } else {
+            button $c.act.use -text "Use" -command [list [namespace current]::choose $name]
+            pack $c.act.use
+        }
+        grid forget $c.prog
     } else {
-        $g.bar configure -value 0
-        status "The model downloads once, into [ztcl::speech cache]. A download that stops goes on from where it was." ""
-        $g.actions.go configure -text "Download [models::size [dict get $m bytes]]" -state normal
-        pack forget $g.actions.stop
-        pack $g.actions.go -side left
+        button $c.act.get -text "Download" -command [list [namespace current]::download $name]
+        if {$busy ne ""} { $c.act.get configure -state disabled }
+        pack $c.act.get
+        if {[info exists errors($name)]} {
+            grid $c.prog -row 3 -column 0 -columnspan 2 -sticky ew -padx 16 -pady {0 12}
+            grid forget $c.prog.bar $c.prog.line
+            $c.prog.status configure -text [lindex $errors($name) 0]
+            foreach s {done error} { ztk::class $c.prog.status [expr {$s eq [lindex $errors($name) 1] ? "add" : "remove"}] $s }
+        } else {
+            grid forget $c.prog
+        }
     }
 }
 
-proc setup::status {text state} {
-    set s .setup.body.get.status
-    $s configure -text $text
-    foreach c {done error} { ztk::class $s [expr {$c eq $state ? "add" : "remove"}] $c }
+proc setup::rowsAll {} {
+    variable rows
+    foreach name [array names rows] { row $name }
 }
 
-proc setup::download {} {
+# A click on a row: a model in the cache becomes the current one.
+proc setup::choose {name} {
     variable model
-    variable busy 1
+    variable busy
+    if {$busy ne "" || ![models::cached $name]} return
+    set model $name
+    rowsAll
+    nextState
+}
+
+proc setup::download {name} {
+    variable model
+    variable busy $name
     variable cancel 0
     variable got
+    variable errors
+    variable rows
     variable started [clock milliseconds]
     array unset got
-    set g .setup.body.get
-    pack forget $g.actions.go
-    pack $g.actions.stop -side left
-    status "Connecting…" ""
+    unset -nocomplain errors($name)
+    rowsAll
+    set c $rows($name)
+    grid $c.prog.bar $c.prog.line
+    $c.prog.bar configure -value 0
+    progressText $c 0 [dict get [models::get $name] bytes] 0 ""
+    $c.prog.status configure -text "Connecting…"
     nextState
     update
-    set total [dict get [models::get $model] bytes]
+    set total [dict get [models::get $name] bytes]
     try {
-        ztcl::speech fetch $model -progress [list [namespace current]::progress $total]
-    } on ok {} {
-        $g.bar configure -value 1000
+        ztcl::speech fetch $name -progress [list [namespace current]::progress $name $total]
     } trap {ZTCL SPEECH OFFLINE} {} {
-        status "No network. Connect and try again, or copy the model folder from another computer with ztcl::speech import." error
+        set errors($name) {"No network. Connect and try again, or copy the model folder from another computer with ztcl::speech import." error}
     } on error {msg} {
         if {$cancel} {
-            status "Stopped. The next Download goes on from here." ""
+            set errors($name) {"Stopped. The next Download goes on from here." ""}
         } elseif {[string match *capability* $msg] || [string match *policy* $msg] || [string match *not allowed* $msg]} {
-            status "This run of ztk may not download. Start it with --allow audio,mic,socket --net 'allow=huggingface.co:443,*.hf.co:443'." error
+            set errors($name) {"This run of ztk may not download. Start it with --allow audio,mic,socket --net 'allow=huggingface.co:443,*.hf.co:443'." error}
         } else {
-            status $msg error
+            set errors($name) [list $msg error]
         }
     }
-    set busy 0
+    set busy ""
+    # A new model in the cache becomes the current one.
+    if {[models::cached $name]} { set model $name }
     if {[winfo exists .setup]} {
-        if {[models::cached $model]} { showGet }
-        if {![models::cached $model]} {
-            pack forget $g.actions.stop
-            $g.actions.go configure -text "Download"
-            pack $g.actions.go -side left
-        }
+        rowsAll
         nextState
     }
 }
 
-proc setup::progress {total d} {
+# The numbers of the progress line of the row C.
+proc setup::progressText {c done total rate eta} {
+    set l $c.prog.line
+    $l.done configure -text [models::size $done]
+    $l.of configure -text " of [models::size $total]  ·  "
+    $l.rate configure -text [format %.1f [expr {$rate / 1e6}]]
+    $l.unit configure -text " MB/s  ·  "
+    $l.left configure -text $eta
+}
+
+proc setup::progress {name total d} {
     variable cancel
     variable got
     variable started
+    variable rows
     if {$cancel || ![winfo exists .setup]} { error "cancelled" }
     set got([dict get $d file]) [dict get $d done]
     set done 0
@@ -387,9 +431,13 @@ proc setup::progress {total d} {
     set secs [expr {max(0.001, ([clock milliseconds] - $started) / 1000.0)}]
     set rate [expr {$done / $secs}]
     set left [expr {$rate > 0 ? int(($total - $done) / $rate) : 0}]
-    .setup.body.get.bar configure -value [expr {min(1000, 1000 * $done / max(1, $total))}]
     set eta [expr {$left >= 60 ? "[expr {$left / 60}] min left" : "$left s left"}]
-    status "[models::size $done] of [models::size $total] · [format %.1f [expr {$rate / 1e6}]] MB/s · $eta" ""
+    if {[info exists rows($name)] && [winfo exists $rows($name)]} {
+        set c $rows($name)
+        $c.prog.bar configure -value [expr {min(1000, 1000 * $done / max(1, $total))}]
+        progressText $c $done $total $rate $eta
+        $c.prog.status configure -text ""
+    }
     update
 }
 

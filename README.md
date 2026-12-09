@@ -27,18 +27,20 @@ model loads from the cache, and the app needs no network.
 
 ## The first run
 
-![The model step: cards with the size, the speed, and the accuracy](docs/shots/setup.png)
+![The models page: a row for each model, one of them downloading](docs/shots/setup.png)
 
-1. **Model.** A card for each model of `ztcl::speech models`, with its
-   size, its speed, its accuracy, and its languages. The search field
-   and the chips All, Downloaded, and Small filter the list. Whisper
-   Base is a good first choice. Cohere Transcribe 2 nano gives
-   punctuation and capitals, and is the best for live text.
-2. **Download.** `ztcl::speech fetch` puts the model in the cache, with
-   a bar, the speed, and the time left. Cancel keeps the part that came
-   in, and the next download goes on from there. A model in the cache
-   skips this step.
-3. **Microphone.** The bars move with the sound of the input, and the
+1. **Models.** One page for the choice and the download: a row for each
+   model of `ztcl::speech models`, with its size, its license, its
+   speed, its accuracy, and its languages. The search field and the
+   chips All, Downloaded, and Small filter the list. Download puts the
+   model in the cache with `ztcl::speech fetch`, and its row shows the
+   bar, the bytes, the speed, and the time left. Cancel keeps the part
+   that came in, and the next download goes on from there. A model in
+   the cache has Use, the current model has a check, and Continue is on
+   when the current model is in the cache. Whisper Base is a good first
+   choice. Cohere Transcribe 2 nano gives punctuation and capitals, and
+   is the best for live text.
+2. **Microphone.** The bars move with the sound of the input, and the
    check turns green when a voice comes in. When the input gives only
    silence, the app says where to allow the microphone in the settings
    of the system.

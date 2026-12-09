@@ -3,7 +3,7 @@
 # place of the microphone. main.tcl sources this file with `-test`;
 # tests/run-tests.sh runs it with whisper-tiny in a cache of its
 # own. The checks follow a user: the search and the chips of the model
-# step, a click on a card, the download step of a model in the cache, the
+# page, a click on a model of the cache, the progress line, the
 # microphone check, then the key of Dictate, the live text of the WAV
 # file, the bars (at about 60 fps in a window), Copy, and Clear. Pictures of the steps
 # go to the folder of the option -shots of main.tcl when it is given. The file prints
@@ -66,19 +66,46 @@ ok "the chip Small keeps the models under 400 MB" {[cards] == 2}
 click .setup.body.pick.bar.all
 ok "the chip All gives the four cards back" {[cards] == 4}
 set tiny ""
+set other ""
 foreach c [winfo children .setup.body.pick.list] {
     if {[$c.title cget -text] eq "Whisper Tiny"} { set tiny $c }
+    if {$other eq "" && ![winfo exists $c.act.state] && ![winfo exists $c.act.use]} { set other $c }
 }
 click $tiny.note
-ok "a click on a card chooses its model" {$::setup::model eq "whisper-tiny"}
+ok "a click on a model of the cache makes it current" {$::setup::model eq "whisper-tiny"}
+ok "the current model has a check" {[$tiny.act.state cget -text] eq "✓ Current"}
+ok "Continue is on with a current model" {[.setup.foot.next cget -state] eq "normal"}
+if {$other ne ""} {
+    ok "a model out of the cache has a Download button" {[$other.act.get cget -text] eq "Download"}
+    click $other.note
+    ok "a click on a model out of the cache leaves the current one" {$::setup::model eq "whisper-tiny"}
+}
+# The numbers of the progress keep their place as the digits change.
+setup::progressText $tiny 1000000 154000000 1100000 "9 s left"
+update
+set w0 [winfo reqwidth $tiny.prog.line.done]
+set x0 [winfo reqwidth $tiny.prog.line]
+setup::progressText $tiny 88000000 154000000 38800000 "45 s left"
+update
+ok "the progress line keeps its width as the digits change" {[winfo reqwidth $tiny.prog.line.done] == $w0 && [winfo reqwidth $tiny.prog.line] == $x0}
+if {$other ne ""} {
+    # A row during a download: the bar, the numbers, and Cancel.
+    foreach n [array names ::setup::rows] { if {$::setup::rows($n) eq $other} { set ::setup::busy $n } }
+    setup::rowsAll
+    setup::nextState
+    $other.prog.bar configure -value 380
+    setup::progressText $other 368000000 969000000 38800000 "15 s left"
+    update
+    ok "a row that downloads shows its bar and Cancel" {[winfo ismapped $other.prog.bar] && [winfo exists $other.act.stop]}
+    ok "Continue waits for the download" {[.setup.foot.next cget -state] eq "disabled"}
+    shot setup-download
+    set ::setup::busy ""
+    setup::rowsAll
+    setup::nextState
+}
 shot setup-model
 click .setup.foot.next
-
-# The download step: the model is in the cache.
-ok "the download step follows" {$::setup::current eq "get"}
-ok "a model in the cache needs no download" {[.setup.foot.next cget -state] eq "normal" && [.setup.body.get.bar cget -value] == 1000}
 ok "the step row marks the model step done" {[.setup.steps.s0.dot cget -text] eq "✓"}
-click .setup.foot.next
 
 # The microphone step, with the WAV file.
 ok "the microphone step follows" {$::setup::current eq "mic"}

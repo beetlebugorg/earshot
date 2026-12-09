@@ -68,6 +68,10 @@ Button.chip {
   box-shadow: none;
   color: var(--muted);
 }
+/* No ring of Ember around a chip: on a pill it reads as a blur. The
+   ring of the focus stays. */
+Button.chip { outline-color: transparent; }
+Button.chip:focus { outline-color: var(--focus); }
 Button.chip:hover { background-color: var(--track); color: var(--fg); }
 Button.chip.on { background-color: var(--fg); border-color: var(--fg); color: var(--bg); }
 
@@ -109,3 +113,7 @@ Text.doc {
   border-width: 0;
   color: var(--fg);
 }
+
+/* Continue looks off while it is off: in Ember the rule of a primary
+   button comes after the rule of a disabled one. */
+Button.primary:disabled { background-color: var(--off-bg); color: var(--off-fg); border-color: var(--off-line); box-shadow: none; }
