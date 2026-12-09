@@ -86,13 +86,25 @@ proc setup::build {w} {
         ztk::class $p.bar.$key add chip
         pack $p.bar.$key -side left -padx {8 0}
     }
-    frame $p.list
-    ztk::class $p.list add cards
+    # The list scrolls: a canvas shows the frame of the rows as a window
+    # item, and the scrollbar shows when the rows are taller than it. The
+    # frame is a child of the canvas, so the canvas clips it.
+    canvas $p.view -highlightthickness 0 -borderwidth 0 -yscrollincrement 20 \
+        -yscrollcommand [list [namespace current]::scrolled $p]
+    ztk::class $p.view add cards-view
+    ttk::scrollbar $p.sb -orient vertical -command [list $p.view yview]
+    frame $p.view.list
+    ztk::class $p.view.list add cards
+    $p.view create window 0 0 -window $p.view.list -anchor nw -tags rows
+    bind $p.view.list <Configure> [list [namespace current]::fit $p]
+    bind $p.view <Configure> [list [namespace current]::fit $p]
+    bind ModelList <MouseWheel> [list [namespace current]::wheel $p %D]
+    bindtags $p.view [linsert [bindtags $p.view] 0 ModelList]
     label $p.where -anchor w -justify left
     ztk::class $p.where add card-meta
     pack $p.bar -fill x -pady {0 12}
     pack $p.where -side bottom -fill x -pady {4 0}
-    pack $p.list -fill both -expand 1
+    pack $p.view -side left -fill both -expand 1
     trace add variable search write [list apply {args { setup::cards }}]
 
     # Step 2: the microphone.
@@ -120,6 +132,33 @@ proc setup::build {w} {
     # own width would change its size and loop.
     bind $m <Configure> [list [namespace current]::wrap $m.check %w]
     return $w
+}
+
+# The frame of the rows takes the width of the canvas, and the scroll
+# region its height.
+proc setup::fit {p} {
+    set h [winfo reqheight $p.view.list]
+    $p.view itemconfigure rows -width [winfo width $p.view] -height $h
+    $p.view configure -scrollregion [list 0 0 [winfo width $p.view] $h]
+}
+
+# The scrollbar shows only when the rows are taller than the canvas.
+proc setup::scrolled {p first last} {
+    $p.sb set $first $last
+    set need [expr {$first > 0.0 || $last < 1.0}]
+    if {$need && ![winfo ismapped $p.sb]} {
+        pack $p.sb -side right -fill y -padx {8 0} -before $p.view
+    } elseif {!$need && [winfo ismapped $p.sb]} {
+        pack forget $p.sb
+    }
+}
+
+# The wheel and the trackpad: a notch of a wheel is 120, a step of a
+# trackpad a few units.
+proc setup::wheel {p delta} {
+    if {abs($delta) >= 120} { set delta [expr {$delta / 120}] }
+    if {$delta == 0} return
+    $p.view yview scroll [expr {-$delta}] units
 }
 
 proc setup::wrap {label width} {
@@ -253,7 +292,7 @@ proc setup::cards {} {
         ztk::class $p.bar.$key [expr {$key eq $filter ? "add" : "remove"}] on
     }
     $p.where configure -text "A model downloads once and stays on this computer. A download that stops goes on from there."
-    set l $p.list
+    set l $p.view.list
     foreach c [winfo children $l] { destroy $c }
     array unset rows
     set found [models::find $filter $search]
@@ -301,6 +340,9 @@ proc setup::cards {} {
         grid $c.note -row 1 -column 0 -sticky ew -padx 16 -pady {2 0}
         grid $c.facts -row 2 -column 0 -columnspan 2 -sticky ew -padx 16 -pady {6 12}
         grid columnconfigure $c 0 -weight 1
+        foreach part [list $c {*}[winfo children $c] {*}[winfo children $c.prog] {*}[winfo children $c.prog.line]] {
+            bindtags $part [linsert [bindtags $part] 0 ModelList]
+        }
         foreach part [list $c $c.title $c.note $c.facts] {
             bind $part <Button-1> [list [namespace current]::choose $name]
             bind $part <Double-Button-1> [list [namespace current]::next]
@@ -309,6 +351,8 @@ proc setup::cards {} {
         row $name
         incr i
     }
+    $p.view yview moveto 0
+    refit
 }
 
 # Shows the state of the row of NAME: current, in the cache, to
@@ -356,6 +400,14 @@ proc setup::row {name} {
 proc setup::rowsAll {} {
     variable rows
     foreach name [array names rows] { row $name }
+    refit
+}
+
+# A row that grows or shrinks changes the height of the list, which no
+# <Configure> of the canvas tells: fit it again when the layout is done.
+proc setup::refit {} {
+    after cancel [namespace code {fit .setup.body.pick}]
+    after idle [namespace code {fit .setup.body.pick}]
 }
 
 # A click on a row: a model in the cache becomes the current one.

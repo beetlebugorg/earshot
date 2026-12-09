@@ -21,6 +21,8 @@ Label.empty { font-size: 13px; color: var(--muted); }
 
 /* ---- the cards ---- */
 
+Canvas.cards-view { background-color: var(--bg); }
+
 Frame.page Frame.card {
   background-color: var(--surface);
   border: 1px solid var(--rule);

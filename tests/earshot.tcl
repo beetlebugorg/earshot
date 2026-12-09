@@ -47,7 +47,7 @@ proc shot {name} {
     puts -nonewline $f [binary decode base64 [ztk::snapshot .]]
     close $f
 }
-proc cards {} { llength [winfo children .setup.body.pick.list] }
+proc cards {} { llength [winfo children .setup.body.pick.view.list] }
 proc search {text} { set ::setup::search $text; update }
 
 # The model step.
@@ -55,9 +55,9 @@ update
 ok "the first run starts at the model step" {[winfo ismapped .setup.body.pick] && $::setup::current eq "pick"}
 ok "the catalog has four cards" {[cards] == 4}
 search "base"
-ok "the search keeps the matching card" {[cards] == 1 && [.setup.body.pick.list.c0.title cget -text] eq "Whisper Base"}
+ok "the search keeps the matching card" {[cards] == 1 && [.setup.body.pick.view.list.c0.title cget -text] eq "Whisper Base"}
 search "no such model"
-ok "a search with no match says so" {[winfo exists .setup.body.pick.list.none]}
+ok "a search with no match says so" {[winfo exists .setup.body.pick.view.list.none]}
 search ""
 click .setup.body.pick.bar.downloaded
 ok "the chip Downloaded keeps the models of the cache" {[cards] == [llength [glob -nocomplain -types d -directory [ztcl::speech cache] *]]}
@@ -67,7 +67,7 @@ click .setup.body.pick.bar.all
 ok "the chip All gives the four cards back" {[cards] == 4}
 set tiny ""
 set other ""
-foreach c [winfo children .setup.body.pick.list] {
+foreach c [winfo children .setup.body.pick.view.list] {
     if {[$c.title cget -text] eq "Whisper Tiny"} { set tiny $c }
     if {$other eq "" && ![winfo exists $c.act.state] && ![winfo exists $c.act.use]} { set other $c }
 }
@@ -98,7 +98,14 @@ if {$other ne ""} {
     update
     ok "a row that downloads shows its bar and Cancel" {[winfo ismapped $other.prog.bar] && [winfo exists $other.act.stop]}
     ok "Continue waits for the download" {[.setup.foot.next cget -state] eq "disabled"}
+    update
     shot setup-download
+    ok "the list scrolls when its rows are taller than the page" {[winfo ismapped .setup.body.pick.sb]}
+    lassign [at .setup.body.pick.view] x y
+    event generate .setup.body.pick.view <MouseWheel> -delta -120 -x 10 -y 10
+    update
+    ok "the wheel scrolls the list" {[lindex [.setup.body.pick.view yview] 0] > 0}
+    .setup.body.pick.view yview moveto 0
     set ::setup::busy ""
     setup::rowsAll
     setup::nextState
