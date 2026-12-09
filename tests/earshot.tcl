@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Checks app/main.tcl in ztk --headless with a WAV file in
 # place of the microphone. main.tcl sources this file with `-test`;
 # tests/run-tests.sh runs it with whisper-tiny in a cache of its

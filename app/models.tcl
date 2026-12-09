@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! The models of ztcl::speech, as the app shows them. `ztcl::speech models`
 #! gives the catalog: the name, the family, the size, and the state in the
 #! cache. This file adds what a person needs to choose: a title, a note,

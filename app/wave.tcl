@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! The live picture of the voice: a row of bars on a canvas that move
 #! with the level of the sound, drawn at 60 frames a second.
 #!

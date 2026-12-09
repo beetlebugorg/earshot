@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Runs the checks of tests/earshot.tcl on app/main.tcl
 # in ztk --headless, with a WAV file in place of the microphone and the
 # model whisper-tiny (154 MB) in a cache folder of its own: CACHE, or a

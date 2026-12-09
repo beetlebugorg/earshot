@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! The main screen: dictation into a text area.
 #!
 #! The Dictate button (or Cmd-D on macOS, Ctrl+D elsewhere) opens the

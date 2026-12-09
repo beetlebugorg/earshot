@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! The first run: three steps, with a row at the top that shows the state
 #! of each one (done, current, or still to do).
 #!

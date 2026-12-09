@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! Dictation with ztcl::speech in ztk: speech to text that runs on this
 #! computer, with a first-run flow and a live picture of the voice.
 #!

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #! The sound of the app: the microphone, or a WAV file in its place.
 #!
 #! audio::start COMMAND ?DEVICE? opens the source and runs COMMAND with
