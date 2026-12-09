@@ -93,3 +93,14 @@ tests/run-tests.sh [ztk] [CACHE] [WAV] [OUT]
 
 With no WAV file it makes one with `say` on macOS. Use a ReleaseFast
 `ztk`: a Debug build takes about a minute for the text.
+
+## License
+
+Earshot is free software under the GNU Affero General Public License,
+version 3 or any later version (`AGPL-3.0-or-later`, [LICENSE](LICENSE)).
+
+The files of `app/` and `tests/` started as the speech example of
+[ztk](https://github.com/beetlebugorg/ztk). They keep the BSD 2-Clause
+license of ztk ([LICENSES/BSD-2-Clause-ztk.txt](LICENSES/BSD-2-Clause-ztk.txt)),
+which the SPDX line at the top of each file names. Earshot as a whole,
+and each new file, is under the AGPL.
